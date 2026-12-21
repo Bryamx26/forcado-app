@@ -4,9 +4,10 @@ import { redisClient } from './redis.js';
 const redis = redisClient();
 
 // Sur Vercel, x-real-ip est posé par la plateforme et ne peut pas être falsifié par le client.
+// Derrière notre nginx (TRUST_PROXY=1), x-real-ip est réécrit par le proxy à chaque requête.
 // Ailleurs, on ne fait confiance qu'à l'adresse de la connexion (x-forwarded-for se falsifie librement).
 export function clientIp(req) {
-  if (process.env.VERCEL) {
+  if (process.env.VERCEL || process.env.TRUST_PROXY) {
     const ip = req.headers['x-real-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0];
     if (ip) return String(ip).trim();
   }
@@ -84,10 +85,12 @@ export function securityHeaders(_req, res, next) {
 }
 
 // Refuse les écritures venant d'un autre site (en plus du cookie SameSite=Lax).
+// ALLOWED_ORIGINS (.env) : origines supplémentaires acceptées, séparées par des virgules (ex. http://localhost:5173).
+const allowedOrigins = String(process.env.ALLOWED_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean);
 export function sameOrigin(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   const origin = req.headers.origin;
-  if (!origin) return next();
+  if (!origin || allowedOrigins.includes(origin)) return next();
   try {
     if (new URL(origin).host === req.headers.host) return next();
   } catch {}

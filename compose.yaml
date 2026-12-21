@@ -1,0 +1,43 @@
+# Production : docker compose up -d --build
+# Variables dans .env : STAFF_PASSWORD, SESSION_SECRET, REDIS_TOKEN (obligatoire).
+services:
+  web:
+    build: { context: ., target: web }
+    ports:
+      - "80:8080"
+    depends_on: [api]
+    restart: unless-stopped
+
+  api:
+    build: { context: ., target: api }
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      UPSTASH_REDIS_REST_URL: http://redis-http
+      UPSTASH_REDIS_REST_TOKEN: ${REDIS_TOKEN:?définir REDIS_TOKEN dans .env}
+      LOCAL_EVENTS: "1"
+      TRUST_PROXY: "1"
+    depends_on: [redis-http]
+    restart: unless-stopped
+
+  # Le code utilise le client REST Upstash : ce relais expose la même API REST devant Valkey.
+  redis-http:
+    image: hiett/serverless-redis-http:0.0.10
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: ${REDIS_TOKEN:?définir REDIS_TOKEN dans .env}
+      SRH_CONNECTION_STRING: redis://valkey:6379
+    depends_on: [valkey]
+    restart: unless-stopped
+
+  # Valkey : fork open source (BSD) de Redis.
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: valkey-server --appendonly yes
+    volumes:
+      - valkey:/data
+    restart: unless-stopped
+
+volumes:
+  valkey:

@@ -2,6 +2,8 @@
 // au lieu d'attendre leur prochaine vérification.
 // Sur Vercel, chaque requête peut tourner sur une instance différente : le signal passe donc par Redis (pub/sub).
 // En local, un simple émetteur d'événements suffit.
+// LOCAL_EVENTS=1 (Docker) : Redis stocke les données mais le relais REST ne gère pas le pub/sub ;
+// shortcut: un seul conteneur API, passer au pub/sub (client Redis natif) avant d'en lancer plusieurs.
 import { EventEmitter } from 'node:events';
 import { redisClient } from './redis.js';
 import { staffFrom } from './auth.js';
@@ -11,7 +13,7 @@ const CHANNEL = 'forcado:events';
 const STREAM_MS = 50 * 1000;
 const HEARTBEAT_MS = 20 * 1000;
 
-const redis = redisClient();
+const redis = process.env.LOCAL_EVENTS ? null : redisClient();
 const local = new EventEmitter();
 local.setMaxListeners(0);
 
