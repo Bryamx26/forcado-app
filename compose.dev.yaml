@@ -1,0 +1,56 @@
+# Développement avec rechargement à chaud : docker compose -f compose.dev.yaml up
+# Vite (HMR) sur http://localhost:5173, API Express relancée par node --watch.
+x-node: &node
+  image: node:22-bookworm-slim
+  working_dir: /app
+  volumes:
+    - .:/app
+    # node_modules du conteneur, séparés de ceux de l'hôte.
+    - node_modules:/app/node_modules
+
+services:
+  install:
+    <<: *node
+    command: npm ci
+
+  web:
+    <<: *node
+    command: npx vite
+    environment:
+      API_URL: http://api:3001
+    ports:
+      - "5173:5173"
+    depends_on:
+      install: { condition: service_completed_successfully }
+      api: { condition: service_started }
+
+  api:
+    <<: *node
+    command: node --watch server/index.js --dev
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      UPSTASH_REDIS_REST_URL: http://redis-http
+      UPSTASH_REDIS_REST_TOKEN: dev
+      LOCAL_EVENTS: "1"
+    depends_on:
+      install: { condition: service_completed_successfully }
+      redis-http: { condition: service_started }
+
+  redis-http:
+    image: hiett/serverless-redis-http:0.0.10
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: dev
+      SRH_CONNECTION_STRING: redis://valkey:6379
+    depends_on: [valkey]
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    volumes:
+      - valkey-dev:/data
+
+volumes:
+  node_modules:
+  valkey-dev:
